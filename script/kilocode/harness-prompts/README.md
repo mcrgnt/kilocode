@@ -11,11 +11,41 @@
    Правим файл, собираем бинарь:
 
    ```
-   bun --version                     # нужен ровно bun 1.4.4 (script/kilocode/bun.json)
-   bun install
-   bun run --cwd packages/opencode build --single --target linux-x64
-   # -> packages/opencode/dist/<name>/bin/kilo
+   bun --version                     # нужен ровно bun 1.4.4+38afee6c8 (script/kilocode/bun.json)
+   zig version                       # нужен zig: apt install zig (0.14.1) — им собирается bwrap
+   patchelf --version                # apt install patchelf — правит ELF interpreter
+   bun install                       # ~6 мин, 1822 пакета, кэш ~2.5 ГБ
+   KILO_VERSION=7.11.3 KILO_RELEASE=1 \
+     bun run --cwd packages/opencode build --single --target=linux-x64
+   # -> packages/opencode/dist/@kilocode/cli-linux-x64/bin/kilo (278 845 616 б, `--version` = 7.11.3)
    ```
+
+   Проверено на Ubuntu 26.04 (bun 1.4.4, zig 0.14.1, patchelf 0.18.0, 32 ядра).
+   Подводные камни:
+
+   * `--target=linux-x64` — только через `=`; форма `--target linux-x64` падает
+     в `build.ts` (`Missing value for --target=<target>`).
+   * без `KILO_VERSION=...` версия становится `0.0.0-<ветка>-<timestamp>`
+     (`Script.version` в `packages/script`), а без `KILO_RELEASE=1` в сборку
+     попадает внешний sourcemap (+83 МБ `kilo.map`, бинарь 330 МБ вместо 278).
+     `KILO_BUMP`/`KILO_PRE_RELEASE` — для релизных каналов, нам не нужны.
+   * `zig` обязателен: `stageBubblewrap` (`script/kilocode/bubblewrap.ts`)
+     собирает `bin/bwrap` под `x86_64-linux-musl` из исходников bubblewrap
+     (скачивает тарбол в `$TMPDIR/kilo-bubblewrap/<commit>`); без zig —
+     `requires Zig to compile the bundled Bubblewrap helper`.
+     `KILO_SKIP_BUNDLED_BWRAP=1` шаг выключает (`KILO_BWRAP_SHA256=undefined`),
+     но тогда `bin/bwrap` в установке остаётся старый, а его sha256
+     бинарь проверяет (`packages/kilo-sandbox/src/bubblewrap.ts`), т.е. песочница
+     молча отключается. Ставить `kilo` и `bwrap` надо парой.
+   * `bun` в apt Ubuntu нет: берётся npm-тарбол `@oven/bun-linux-x64@1.4.4`,
+     sha512 сверяется с `script/kilocode/bun.json`
+     (`bun --revision` = `38afee6c8`), бинарь кладётся в `~/.bun/bin/bun`.
+   * `build.ts` сам делает `bun install --os="*" --cpu="*"` для `@opentui/core`,
+     `@parcel/watcher`, `@ff-labs/fff-bun` — сеть нужна, и это заодно перезапускает
+     корневой `postinstall` (`fix-node-pty` + `script/setup-git.ts`). `--skip-install`
+     эти три установки пропускает (берётся то, что уже лежит в `node_modules` под хост).
+   * `bun install` блокирует 2 postinstall (`@vscode/vsce-sign`, `msgpackr-extract`) —
+     на сборку CLI не влияет.
 
    | ассет в бинаре | исходник |
    |---|---|
@@ -29,6 +59,25 @@
 
    Полная таблица (по хешу содержимого, 64/64 текстовых ассета) —
    `python3 kilo_prompts.py map <bin> <repo-root>`.
+
+   **Локальная переустановка** (расширение VS Code держит свой бинарь в
+   `~/.vscode/extensions/kilocode.kilo-code-<ver>-linux-x64/bin/`):
+
+   ```
+   E=~/.vscode/extensions/kilocode.kilo-code-7.11.3-linux-x64/bin
+   D=packages/opencode/dist/@kilocode/cli-linux-x64/bin
+   cp -a $E/kilo $E/bwrap ... /tmp/backup/          # бэкап старого
+   cp -p $D/kilo $E/kilo.new && mv -f $E/kilo.new $E/kilo   # rename, не запись под ETXTBSY
+   cp -p $D/bwrap $E/bwrap.new && mv -f $E/bwrap.new $E/bwrap
+   cp -a $D/console $E/ 2>/dev/null; cp -a $D/licenses/. $E/licenses/
+   ```
+
+   Пара «kilo + bwrap» должна быть из одной сборки: бинарь вшивает sha256 своего
+   `bwrap` (`KILO_BWRAP_SHA256`, в бандле — UTF-16LE) и сверяет его в
+   `packages/kilo-sandbox/src/bubblewrap.ts`. `ffmpeg`, `tree-sitter/*.wasm`,
+   `kilo-sandbox-*`/`kilo-sandbox-seccomp` в 7.11.3 побайтово совпали со свежей
+   сборкой. Запущенные `kilo serve --port 0` (их спавнит extension host) держат
+   старый inode — после замены нужно перезагрузить окно VS Code.
 
 2. **Патч готового бинаря** (когда пересобрать нечем): `kilo_prompts.py`
    меняет текст на месте — пишет новый по тому же `contents_off` и уменьшает
