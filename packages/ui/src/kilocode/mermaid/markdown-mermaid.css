@@ -36,6 +36,8 @@
     margin: 0 auto;
     max-width: 100%;
     height: auto;
+    /* Render inline diagrams at 90% scale by default (user request: ~10% smaller) */
+    zoom: 0.9;
   }
 
   [data-component="markdown-mermaid"][data-state="rendering"] {
