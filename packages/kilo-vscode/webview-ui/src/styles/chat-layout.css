@@ -18,7 +18,8 @@
   min-height: 0;
   overflow: hidden;
   container: chat / inline-size;
-  --chat-readable-width: 98ch;
+  /* Full-width lane: messages span the webview instead of a centered 98ch column */
+  --chat-readable-width: 100%;
   --chat-gutter: clamp(16px, 4cqi, 48px);
   --chat-scrollbar-width: 10px;
   --prompt-gutter: max(var(--prompt-min-gutter), 2cqi);
@@ -522,8 +523,8 @@
   width: 100%;
 }
 
-/* Treat every chat host as a readable document. User messages, assistant
-   prose, tool calls, diffs, and the composer all share one centered lane. */
+/* Every chat host shares one full-width lane. User messages, assistant
+   prose, tool calls, diffs, and the composer all fill the available width. */
 .chat-view .vscode-session-turn-user,
 .chat-view .vscode-session-turn-diffs,
 .chat-view .error-card,
