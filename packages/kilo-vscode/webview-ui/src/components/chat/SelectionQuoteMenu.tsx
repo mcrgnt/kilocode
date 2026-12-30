@@ -10,6 +10,7 @@
  */
 
 import { onCleanup, onMount } from "solid-js"
+import { Portal } from "solid-js/web"
 import { useLanguage } from "../../context/language"
 
 export interface QuoteSelection {
@@ -61,19 +62,21 @@ export const SelectionQuoteMenu = (props: {
   const top = () => Math.max(8, Math.min(props.selection.y, window.innerHeight - MENU_HEIGHT - 8))
 
   return (
-    <div
-      ref={rootRef}
-      class="selection-quote-menu"
-      style={{ left: `${left()}px`, top: `${top()}px` }}
-      role="menu"
-      onContextMenu={(event) => event.preventDefault()}
-    >
-      <button type="button" class="selection-quote-menu-item" role="menuitem" onClick={quote}>
-        {t("chat.quote.comment")}
-      </button>
-      <button type="button" class="selection-quote-menu-item" role="menuitem" onClick={copy}>
-        {t("chat.quote.copy")}
-      </button>
-    </div>
+    <Portal>
+      <div
+        ref={rootRef}
+        class="selection-quote-menu"
+        style={{ left: `${left()}px`, top: `${top()}px` }}
+        role="menu"
+        onContextMenu={(event) => event.preventDefault()}
+      >
+        <button type="button" class="selection-quote-menu-item" role="menuitem" onClick={quote}>
+          {t("chat.quote.comment")}
+        </button>
+        <button type="button" class="selection-quote-menu-item" role="menuitem" onClick={copy}>
+          {t("chat.quote.copy")}
+        </button>
+      </div>
+    </Portal>
   )
 }
