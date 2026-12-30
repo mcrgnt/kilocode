@@ -272,8 +272,7 @@ function profile(name: string, platform: NodeJS.Platform, limits: Limits, defaul
   }
   return {
     // kilocode_change start
-    intro:
-      "Executes a given command in a persistent shell session with optional timeout, ensuring proper handling and security measures.",
+    intro: "Bash tool.",
     // kilocode_change end
     workdirSection:
       "All commands run in the current working directory by default. Use the `workdir` parameter if you need to run a command in a different directory. AVOID using `cd <directory> && <command>` patterns - use `workdir` instead.",

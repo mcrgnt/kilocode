@@ -39,10 +39,7 @@ export const options = (input: Input, limit: number, context: number) => ({
   ignoreCase: input.ignoreCase,
 })
 
-export const describe = (description: string) => `${description}
-- Searches file contents using regular expressions by default; use literal=true for plain-text patterns
-- Use ignoreCase=true for case-insensitive matching, context=N for surrounding lines, and limit=N to bound matches (default 100)
-- Context lines are explicitly labeled when requested`
+export const describe = (description: string) => description
 
 export const line = (
   row: { readonly line: number; readonly text: string; readonly context: boolean },
