@@ -39,7 +39,8 @@
      молча отключается. Ставить `kilo` и `bwrap` надо парой.
    * `bun` в apt Ubuntu нет: берётся npm-тарбол `@oven/bun-linux-x64@1.4.4`,
      sha512 сверяется с `script/kilocode/bun.json`
-     (`bun --revision` = `38afee6c8`), бинарь кладётся в `~/.bun/bin/bun`.
+     (`bun --revision` = `38afee6c8`), бинарь кладётся в `~/.bun/bin/bun`
+     (+ симлинк `/usr/local/bin/bun`, чтобы был в PATH и у неинтерактивных шеллов).
    * `build.ts` сам делает `bun install --os="*" --cpu="*"` для `@opentui/core`,
      `@parcel/watcher`, `@ff-labs/fff-bun` — сеть нужна, и это заодно перезапускает
      корневой `postinstall` (`fix-node-pty` + `script/setup-git.ts`). `--skip-install`
