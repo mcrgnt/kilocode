@@ -1188,6 +1188,29 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     }
   }
 
+  // Chat box receives a markdown blockquote of the selection made in a message
+  // (see SelectionQuoteMenu); the cursor stays below the quote for the comment.
+  const onPromptQuote = (event: Event) => {
+    const quoted = (event as CustomEvent<{ text?: string }>).detail?.text?.trim()
+    if (!quoted) return
+    const block = quoted
+      .split("\n")
+      .map((line) => `> ${line}`)
+      .join("\n")
+    const current = text()
+    const next = current ? (current.endsWith("\n") ? current + "\n" : current + "\n\n") + block : block
+    setText(next)
+    if (textareaRef) {
+      textareaRef.value = next
+      adjustHeight()
+      textareaRef.focus()
+      textareaRef.scrollTop = textareaRef.scrollHeight
+      syncHighlightScroll()
+    }
+  }
+  window.addEventListener("kilo:prompt-quote", onPromptQuote)
+  onCleanup(() => window.removeEventListener("kilo:prompt-quote", onPromptQuote))
+
   const appendContext = (message: Extract<ExtensionMessage, { type: "appendChatContext" }>, key = draftKey()) => {
     if (defer(key, (key) => appendContext(message, key))) return
     if (key !== draftKey()) {

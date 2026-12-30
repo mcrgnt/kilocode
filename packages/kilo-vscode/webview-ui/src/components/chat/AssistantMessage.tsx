@@ -41,6 +41,7 @@ import type { Part as TimelinePart, QuestionRequest } from "../../types/messages
 import type { TimelineHighlight } from "../../utils/timeline/highlight"
 import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { QuestionDock } from "./QuestionDock"
+import { SelectionQuoteMenu, type QuoteSelection } from "./SelectionQuoteMenu"
 import { SuggestBar } from "./SuggestBar"
 import { toolDefaultOpen } from "./tool-default-open"
 
@@ -286,6 +287,8 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
         ([] as TimelinePart[]),
     ),
   )
+  // Floating context menu for text selected inside the message (right-click → comment).
+  const [quoteMenu, setQuoteMenu] = createSignal<QuoteSelection | undefined>()
   return (
     <>
       <For each={parts()}>
@@ -422,6 +425,14 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
                   "--tool-beat": motion.beat(),
                 }}
                 onAnimationEnd={motion.end}
+                onContextMenu={(event) => {
+                  if (part.type !== "text" && part.type !== "reasoning") return
+                  const selected = window.getSelection()?.toString().trim()
+                  if (!selected) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setQuoteMenu({ x: event.clientX, y: event.clientY, text: selected })
+                }}
               >
                 <div ref={body} data-slot="tool-part-body">
                   <Show
@@ -477,6 +488,9 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
           )
         }}
       </For>
+      <Show when={quoteMenu()}>
+        {(selection) => <SelectionQuoteMenu selection={selection()} onClose={() => setQuoteMenu(undefined)} />}
+      </Show>
     </>
   )
 }
