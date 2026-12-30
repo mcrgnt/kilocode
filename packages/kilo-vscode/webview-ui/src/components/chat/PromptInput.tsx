@@ -1198,7 +1198,10 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       .map((line) => `> ${line}`)
       .join("\n")
     const current = text()
-    const next = current ? (current.endsWith("\n") ? current + "\n" : current + "\n\n") + block : block
+    const prefix = current ? (current.endsWith("\n") ? current + "\n" : current + "\n\n") : ""
+    // Trailing newline: the caret lands on the empty line below the quote so
+    // the comment can be typed immediately without an extra Enter.
+    const next = prefix + block + "\n"
     setText(next)
     if (textareaRef) {
       textareaRef.value = next
