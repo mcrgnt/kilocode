@@ -23,12 +23,21 @@ export namespace KiloStopGate {
   export const Mode = ["shadow"] as const
   export type Mode = (typeof Mode)[number]
 
+  /**
+   * Privacy knob for the verdict log: how much of the inbound message content the log carries.
+   * "off" logs no content at all, "hash" only a short digest, "excerpt" a digest plus a bounded
+   * excerpt and the raw gate answer. Off by default: the log stays metadata-only.
+   */
+  export const LogText = ["off", "hash", "excerpt"] as const
+  export type LogText = (typeof LogText)[number]
+
   /** Fail-open verdict: anything the gate cannot resolve delivers the message unchanged. */
   export const DEFAULT: Verdict = "PROXY"
 
   export const DEFAULT_BASE_URL = "http://127.0.0.1:11435/v1"
   export const DEFAULT_MODEL = "qwen4"
   export const DEFAULT_TIMEOUT_MS = 1_500
+  export const DEFAULT_LOG_TEXT: LogText = "off"
   /**
    * The gate is a reasoning model by default: with thinking enabled the whole budget goes to
    * `reasoning_content` and `content` stays null, so every verdict would fail to parse. Thinking is
@@ -66,6 +75,7 @@ export namespace KiloStopGate {
     baseURL: string
     model: string
     timeoutMs: number
+    logText: LogText
   }
 
   export type Request = {
@@ -297,6 +307,21 @@ PROXY`.split("\n")
     }
   }
 
+  /**
+   * Message content carried by the verdict log, per the `logText` privacy knob. "off" keeps the log
+   * metadata-only, "hash" adds a short digest, "excerpt" the digest, a bounded excerpt and the raw
+   * gate answer.
+   */
+  export function content(
+    result: Classified,
+    observation: Observation,
+    settings: Settings,
+  ): { hash?: string; excerpt?: string; raw?: string } {
+    if (settings.logText === "off") return {}
+    if (settings.logText === "hash") return { hash: observation.hash }
+    return { hash: observation.hash, excerpt: observation.excerpt, raw: result.raw }
+  }
+
   function record(input: Request, result: Classified, observation: Observation) {
     log.info("verdict", {
       sessionID: input.sessionID,
@@ -307,13 +332,11 @@ PROXY`.split("\n")
       busy: observation.busy,
       spawned: observation.spawned,
       bytes: observation.bytes,
-      hash: observation.hash,
-      excerpt: observation.excerpt,
+      ...content(result, observation, input.settings),
       mode: "shadow",
       enforced: false,
       reason: result.reason,
       model: input.settings.model,
-      raw: result.raw,
     })
   }
 
@@ -379,13 +402,16 @@ PROXY`.split("\n")
   }
 
   /** Effective gate settings from config; an unusable value falls back to the default. */
-  export function settings(cfg: { gate?: { baseURL?: string; model?: string; timeout?: number } }): Settings {
+  export function settings(cfg: {
+    gate?: { baseURL?: string; model?: string; timeout?: number; logText?: string }
+  }): Settings {
     const gate = cfg.gate
     const timeout = gate?.timeout
     return {
       baseURL: gate?.baseURL?.trim() || DEFAULT_BASE_URL,
       model: gate?.model?.trim() || DEFAULT_MODEL,
       timeoutMs: typeof timeout === "number" && Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS,
+      logText: LogText.find((v) => v === gate?.logText) ?? DEFAULT_LOG_TEXT,
     }
   }
 

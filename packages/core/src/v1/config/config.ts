@@ -76,6 +76,10 @@ const StopGateSchema = Schema.optional(
       description:
         "Milliseconds to wait for a gate verdict before failing open to PROXY (default: 1500). A timeout never delays or breaks message delivery.",
     }),
+    logText: Schema.optional(Schema.Literals(["off", "hash", "excerpt"])).annotate({
+      description:
+        "Message content carried by the verdict log: off (default, nothing), hash (digest only), excerpt (digest plus 200-byte excerpt and raw answer).",
+    }),
     mode: Schema.optional(Schema.Literals(["shadow"])).annotate({
       description: "Gate mode. Only `shadow` exists in Stage 1: verdicts are logged but never executed.",
     }),

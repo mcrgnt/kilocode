@@ -6,7 +6,7 @@ import { SessionID } from "@/session/schema"
 import { TestConfig } from "../fixture/config"
 
 const session = SessionID.make("ses_stop_gate")
-const settings = { baseURL: "http://gate.test/v1", model: "qwen4", timeoutMs: 1000 }
+const settings = { baseURL: "http://gate.test/v1", model: "qwen4", timeoutMs: 1000, logText: "off" as const }
 
 type Call = { url: string; init: RequestInit }
 
@@ -265,6 +265,7 @@ test("config drives the effective settings, with defaults for junk values", () =
     baseURL: KiloStopGate.DEFAULT_BASE_URL,
     model: KiloStopGate.DEFAULT_MODEL,
     timeoutMs: KiloStopGate.DEFAULT_TIMEOUT_MS,
+    logText: KiloStopGate.DEFAULT_LOG_TEXT,
   }
   expect(KiloStopGate.settings({})).toEqual(defaults)
   expect(KiloStopGate.settings({ gate: {} })).toEqual(defaults)
@@ -272,8 +273,40 @@ test("config drives the effective settings, with defaults for junk values", () =
     baseURL: "http://x/v1",
     model: "m",
     timeoutMs: 250,
+    logText: KiloStopGate.DEFAULT_LOG_TEXT,
   })
   expect(KiloStopGate.settings({ gate: { timeout: 0 } }).timeoutMs).toBe(KiloStopGate.DEFAULT_TIMEOUT_MS)
+})
+
+test("logText setting parses the enum and falls back to off on junk", () => {
+  expect(KiloStopGate.settings({ gate: { logText: "excerpt" } }).logText).toBe("excerpt")
+  expect(KiloStopGate.settings({ gate: { logText: "hash" } }).logText).toBe("hash")
+  expect(KiloStopGate.settings({ gate: { logText: "off" } }).logText).toBe("off")
+  expect(KiloStopGate.settings({ gate: { logText: "junk" } }).logText).toBe(KiloStopGate.DEFAULT_LOG_TEXT)
+  // A non-string value must not crash the parser; it falls back to the default.
+  expect(KiloStopGate.settings({ gate: { logText: 5 as unknown as string } }).logText).toBe(
+    KiloStopGate.DEFAULT_LOG_TEXT,
+  )
+})
+
+test("content() honors the logText privacy knob", () => {
+  const result = { verdict: "STOP_WAIT" as const, latencyMs: 5, raw: "STOP_WAIT" }
+  const observation: KiloStopGate.Observation = {
+    sessionID: session,
+    busy: true,
+    bytes: 12,
+    hash: "abc123def4567890",
+    excerpt: "остановись",
+  }
+  expect(KiloStopGate.content(result, observation, { ...settings, logText: "off" })).toEqual({})
+  expect(KiloStopGate.content(result, observation, { ...settings, logText: "hash" })).toEqual({
+    hash: "abc123def4567890",
+  })
+  expect(KiloStopGate.content(result, observation, { ...settings, logText: "excerpt" })).toEqual({
+    hash: "abc123def4567890",
+    excerpt: "остановись",
+    raw: "STOP_WAIT",
+  })
 })
 
 const observeWith = (gate: Record<string, unknown> | undefined, fetch: typeof globalThis.fetch) =>
@@ -386,12 +419,18 @@ test("config decodes the gate section and defaults to off", () => {
     baseURL: KiloStopGate.DEFAULT_BASE_URL,
     model: KiloStopGate.DEFAULT_MODEL,
     timeoutMs: KiloStopGate.DEFAULT_TIMEOUT_MS,
+    logText: KiloStopGate.DEFAULT_LOG_TEXT,
   })
 
   const on = decode({ gate: { enabled: true, baseURL: "http://x/v1", model: "qwen4", timeout: 1500, mode: "shadow" } })
   expect(on.gate).toEqual({ enabled: true, baseURL: "http://x/v1", model: "qwen4", timeout: 1500, mode: "shadow" })
 
-  // Only shadow exists in Stage 1; an enforce mode and a negative timeout are rejected.
+  const logText = decode({ gate: { logText: "excerpt" } })
+  expect(logText.gate?.logText).toBe("excerpt")
+  expect(KiloStopGate.settings(logText).logText).toBe("excerpt")
+
+  // Only shadow exists in Stage 1; an enforce mode, a negative timeout and junk logText are rejected.
   expect(() => decode({ gate: { mode: "enforce" } })).toThrow()
   expect(() => decode({ gate: { timeout: -1 } })).toThrow()
+  expect(() => decode({ gate: { logText: "junk" } })).toThrow()
 })
