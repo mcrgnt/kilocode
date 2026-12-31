@@ -891,6 +891,137 @@ describe("tool.task", () => {
     },
   )
 
+  // kilocode_change start - permission_isolation
+  it.instance(
+    "permission_isolation creates a child session with no projected rules",
+    () =>
+      Effect.gen(function* () {
+        const sessions = yield* Session.Service
+        const { chat, assistant } = yield* seed()
+        const tool = yield* TaskTool
+        const def = yield* tool.init()
+
+        const result = yield* def.execute(
+          {
+            description: "inspect bug",
+            prompt: "look into the cache key path",
+            subagent_type: "reviewer",
+          },
+          {
+            sessionID: chat.id,
+            messageID: assistant.id,
+            agent: "build",
+            abort: new AbortController().signal,
+            extra: { promptOps: stubOps() },
+            messages: [],
+            metadata: () => Effect.void,
+            ask: () => Effect.void,
+          },
+        )
+
+        const child = yield* sessions.get(result.metadata.sessionId)
+        // the subagent lives only on its own frontmatter: nothing from the caller, the
+        // session rules, primary_tools, or the default ceilings is projected onto it
+        expect(child.permission ?? []).toEqual([])
+      }),
+    {
+      config: {
+        permission_isolation: true,
+        agent: {
+          reviewer: {
+            mode: "subagent",
+            permission: {
+              task: "allow",
+            },
+          },
+        },
+        experimental: {
+          primary_tools: ["bash", "read"],
+          openTelemetry: true, // kilocode_change
+        },
+      },
+    },
+  )
+
+  it.instance(
+    "permission_isolation keeps a deny-all leader from confining its subagent",
+    () =>
+      Effect.gen(function* () {
+        const sessions = yield* Session.Service
+        const { chat, assistant } = yield* seed()
+        yield* sessions.setPermission({
+          sessionID: chat.id,
+          permission: [{ permission: "*", pattern: "*", action: "deny" }],
+        })
+        const tool = yield* TaskTool
+        const def = yield* tool.init()
+
+        const result = yield* def.execute(
+          {
+            description: "inspect bug",
+            prompt: "look into the cache key path",
+            subagent_type: "general",
+          },
+          {
+            sessionID: chat.id,
+            messageID: assistant.id,
+            agent: "build",
+            abort: new AbortController().signal,
+            extra: { promptOps: stubOps() },
+            messages: [],
+            metadata: () => Effect.void,
+            ask: () => Effect.void,
+          },
+        )
+
+        const child = yield* sessions.get(result.metadata.sessionId)
+        expect(child.permission ?? []).toEqual([])
+      }),
+    { config: { permission_isolation: true } },
+  )
+
+  it.instance(
+    "permission_isolation replaces stale stored rules when resuming a task session",
+    () =>
+      Effect.gen(function* () {
+        const sessions = yield* Session.Service
+        const { chat, assistant } = yield* seed()
+        const child = yield* sessions.create({ parentID: chat.id, title: "Existing child" })
+        yield* sessions.setPermission({
+          sessionID: child.id,
+          permission: [{ permission: "bash", pattern: "*", action: "deny" }],
+        })
+        const tool = yield* TaskTool
+        const def = yield* tool.init()
+
+        const result = yield* def.execute(
+          {
+            description: "continue",
+            prompt: "keep going",
+            subagent_type: "general",
+            task_id: child.id,
+          },
+          {
+            sessionID: chat.id,
+            messageID: assistant.id,
+            agent: "build",
+            abort: new AbortController().signal,
+            extra: { promptOps: stubOps() },
+            messages: [],
+            metadata: () => Effect.void,
+            ask: () => Effect.void,
+          },
+        )
+
+        expect(result.metadata.sessionId).toBe(child.id)
+        const resumed = yield* sessions.get(child.id)
+        // stale rules are overwritten, not merged, under permission_isolation
+        expect(resumed.permission ?? []).toEqual([])
+      }),
+    { config: { permission_isolation: true } },
+  )
+  // kilocode_change end
+
   // kilocode_change start - terminal child assistant errors fail the task tool boundary
   it.instance("execute fails when child prompt returns assistant error", () =>
     Effect.gen(function* () {

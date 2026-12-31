@@ -194,27 +194,37 @@ export const TaskTool = Tool.define(
       const reasoning = msg.info.variant
       // kilocode_change end
       // kilocode_change start — inherit edit/bash/MCP restrictions from calling agent
+      // kilocode_change start - permission_isolation: when enabled, the task call projects NOTHING
+      // onto the subagent. The child session gets an empty persisted ruleset and lives only on its
+      // own agent frontmatter. NOTE on the `s.approved` channel: runtime "always" approvals live in
+      // process-wide Permission instance state and are applied by Permission.resolve regardless of
+      // per-session rulesets; this flag isolates persisted session rules only, not in-memory
+      // approvals granted interactively in the parent.
+      const isolation = cfg.permission_isolation === true
       const caller = yield* agent.get(ctx.agent)
-      const rules = KiloTask.inherited({ caller, session: parent, mcp: cfg.mcp })
-      const childPermission = KiloTask.merge(
-        deriveSubagentSessionPermission({
-          parentSessionPermission: parent.permission ?? [],
-          subagent: next,
-        }),
-        cfg.experimental?.primary_tools?.map((permission) => ({
-          permission,
-          pattern: "*",
-          action: "deny" as const,
-        })) ?? [],
-        KiloTask.permissions(rules, canTask),
-      )
+      const rules = isolation ? [] : KiloTask.inherited({ caller, session: parent, mcp: cfg.mcp })
+      const childPermission = isolation
+        ? []
+        : KiloTask.merge(
+            deriveSubagentSessionPermission({
+              parentSessionPermission: parent.permission ?? [],
+              subagent: next,
+            }),
+            cfg.experimental?.primary_tools?.map((permission) => ({
+              permission,
+              pattern: "*",
+              action: "deny" as const,
+            })) ?? [],
+            KiloTask.permissions(rules, canTask),
+          )
       // kilocode_change end
       // kilocode_change start - refresh current parent restrictions when resuming an existing task session
       if (ctx.recheck) yield* ctx.recheck()
       const fallback = SandboxPolicy.fallback(cfg)
       if (session) {
         yield* SandboxPolicy.inherit(ctx.sessionID, session.id, fallback)
-        const permission = KiloTask.refresh(session.permission ?? [], childPermission)
+        // kilocode_change - under permission_isolation stale stored rules are replaced, not merged
+        const permission = isolation ? childPermission : KiloTask.refresh(session.permission ?? [], childPermission)
         session.permission = permission
         yield* sessions.setPermission({ sessionID: session.id, permission })
       }

@@ -340,6 +340,56 @@ describe("Kilo task nesting", () => {
     ),
   )
 
+  // kilocode_change start - permission_isolation
+  it.live("permission_isolation empties child session rules while keeping tool toggles", () =>
+    provideTmpdirInstance(
+      () =>
+        Effect.gen(function* () {
+          const sessions = yield* Session.Service
+          const { chat, assistant } = yield* seed()
+          const tool = yield* TaskTool
+          const def = yield* tool.init()
+          let seen: SessionPrompt.PromptInput | undefined
+          const promptOps = stubOps({ onPrompt: (input) => (seen = input) })
+
+          const result = yield* def.execute(
+            {
+              description: "inspect bug",
+              prompt: "look into the cache key path",
+              subagent_type: "explore",
+            },
+            {
+              sessionID: chat.id,
+              messageID: assistant.id,
+              agent: "build",
+              abort: new AbortController().signal,
+              extra: { promptOps },
+              messages: [],
+              metadata: () => Effect.void,
+              ask: () => Effect.void,
+            },
+          )
+
+          const child = yield* sessions.get(result.metadata.sessionId)
+          // prompt-level tool toggles are unchanged by the flag ...
+          expect(seen?.tools?.task).toBe(false)
+          expect(seen?.tools?.question).toBe(false)
+          // ... but no persisted rules are projected onto the child session
+          expect(child.permission ?? []).toEqual([])
+        }),
+      {
+        config: {
+          permission_isolation: true,
+          permission: {
+            task: "allow",
+            question: "allow",
+          },
+        },
+      },
+    ),
+  )
+  // kilocode_change end
+
   test("preserves inherited restrictions while refreshing prompt tool toggles", () => {
     const permission = KiloSessionPrompt.mergeToolPermissions({
       existing: [

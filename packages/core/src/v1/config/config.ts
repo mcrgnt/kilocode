@@ -215,6 +215,12 @@ export const Info = Schema.Struct({
   subagent_depth: Schema.optional(NonNegativeInt).annotate({
     description: "Maximum subagent nesting depth. Defaults to 1, which prevents subagents from launching subagents.",
   }),
+  // kilocode_change start
+  permission_isolation: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Isolate subagent permissions: a task call projects no caller or session rules onto the child session, which lives only on its own agent frontmatter. Resuming a task replaces stale stored rules instead of merging them. Default: false (rules are inherited as before).",
+  }),
+  // kilocode_change end
   username: Schema.optional(Schema.String).annotate({
     description: "Custom username to display in conversations instead of system username",
   }),
