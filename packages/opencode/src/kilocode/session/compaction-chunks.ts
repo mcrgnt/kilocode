@@ -22,7 +22,7 @@ const TRANSCRIPT_MAX_CHARS = 16_000
 const RATIO = 0.6
 const CONCURRENCY = 3
 const DEPTH = 3
-const OUTPUT = 2_048
+const OUTPUT = 8_192
 // Chunk budget when the model has no configured context window.
 const UNKNOWN = 50_000
 
