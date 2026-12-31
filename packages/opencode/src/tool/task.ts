@@ -199,7 +199,10 @@ export const TaskTool = Tool.define(
       // own agent frontmatter. NOTE on the `s.approved` channel: runtime "always" approvals live in
       // process-wide Permission instance state and are applied by Permission.resolve regardless of
       // per-session rulesets; this flag isolates persisted session rules only, not in-memory
-      // approvals granted interactively in the parent.
+      // approvals granted interactively in the parent. NOTE on the tool-toggles channel: the
+      // prompt layer persists the per-call `tools` map from this file (question/task denies) into
+      // session.permission via mergeToolPermissions; those two rules are the subagent's own fixed
+      // policy, not caller inheritance, and stay out of the isolation criterion.
       const isolation = cfg.permission_isolation === true
       const caller = yield* agent.get(ctx.agent)
       const rules = isolation ? [] : KiloTask.inherited({ caller, session: parent, mcp: cfg.mcp })
