@@ -220,6 +220,10 @@ export const Info = Schema.Struct({
     description:
       "Isolate subagent permissions: a task call projects no caller or session rules onto the child session, which lives only on its own agent frontmatter. Resuming a task replaces stale stored rules instead of merging them. Default: false (rules are inherited as before).",
   }),
+  permission_reset_on_agent_switch: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Reset session permissions when the agent changes mid-session: stored rules from the previous agent are dropped (an explicit allow-everything rule is kept) so the new agent starts from a clean ruleset. Default: false (rules persist across agent switches).",
+  }),
   // kilocode_change end
   username: Schema.optional(Schema.String).annotate({
     description: "Custom username to display in conversations instead of system username",

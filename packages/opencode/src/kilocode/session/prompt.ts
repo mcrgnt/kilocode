@@ -319,6 +319,22 @@ export namespace KiloSessionPrompt {
   }
 
   /**
+   * Clean-sheet ruleset for `permission_reset_on_agent_switch`.
+   *
+   * When a prompt names a different agent than the session carried before, the
+   * stored ruleset belongs to the previous agent: drop every rule except an
+   * explicit allow-everything (YOLO) rule the user installed for the session,
+   * then re-apply this prompt's tool toggles so the new agent starts from the
+   * same state a fresh session with those toggles would have.
+   */
+  export function agentSwitchReset(input: { existing: Permission.Ruleset; toggles: Permission.Ruleset }) {
+    const yolo = input.existing.filter(
+      (rule) => rule.permission === "*" && rule.pattern === "*" && rule.action === "allow",
+    )
+    return mergeToolPermissions({ existing: yolo, toggles: input.toggles })
+  }
+
+  /**
    * Collapse duplicate rules keeping the last occurrence of each distinct one.
    *
    * `guardPermissions` re-appends agent rules for ask/plan/architect modes and the plan

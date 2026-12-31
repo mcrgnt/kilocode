@@ -1546,6 +1546,29 @@ export const layer = Layer.effect(
           // kilocode_change end
         }
 
+        // kilocode_change start - permission_reset_on_agent_switch: when this prompt names a
+        // different agent than the session carried before, rewrite the stored ruleset to a
+        // clean sheet (keeping an explicit allow-everything rule) plus this prompt's tool
+        // toggles, so the new agent behaves like a fresh session instead of inheriting the
+        // previous agent's rules through the session ruleset's findLast precedence.
+        if (input.agent && session.agent && input.agent !== session.agent) {
+          const cfg = yield* config.get()
+          if (cfg.permission_reset_on_agent_switch === true) {
+            const reset = KiloSessionPrompt.agentSwitchReset({
+              existing: session.permission ?? [],
+              toggles: permissions,
+            })
+            session.permission = reset
+            yield* sessions.setPermission({ sessionID: session.id, permission: reset })
+            yield* Effect.logInfo("agent switch reset session permissions", {
+              "session.id": session.id,
+              "agent.from": session.agent,
+              "agent.to": input.agent,
+            })
+          }
+        }
+        // kilocode_change end
+
         // kilocode_change start — register the queued follow-up before dismissing blockers.
         // Otherwise the old turn can resume from a dismissed question and start another
         // LLM step before hasFollowup observes the replacement prompt.

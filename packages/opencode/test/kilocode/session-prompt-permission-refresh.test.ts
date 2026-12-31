@@ -1549,3 +1549,155 @@ it.live("headless run: root session permission asks still queue (only subagents 
     { git: true },
   ),
 )
+
+// kilocode_change start - permission_reset_on_agent_switch
+const resetAgents = {
+  "reset-writer": { mode: "primary" as const, permission: { edit: "allow" as const } },
+  "reset-readonly": { mode: "primary" as const, permission: { edit: "deny" as const } },
+}
+
+it.live(
+  "permission_reset_on_agent_switch clears the previous agent's stored rules",
+  () =>
+    provideTmpdirServer(
+      Effect.fnUntraced(function* () {
+        const prompt = yield* SessionPrompt.Service
+        const sessions = yield* Session.Service
+        const session = yield* sessions.create({
+          agent: "reset-writer",
+          permission: [{ permission: "bash", pattern: "*", action: "allow" }],
+        })
+
+        yield* prompt.prompt({
+          sessionID: session.id,
+          agent: "reset-readonly",
+          noReply: true,
+          parts: [{ type: "text", text: "hello" }],
+        })
+
+        const current = yield* sessions.get(session.id)
+        expect(current.agent).toBe("reset-readonly")
+        // the previous agent's stored rules are gone: the new agent starts from a
+        // clean sheet instead of inheriting them through the session ruleset
+        expect(current.permission ?? []).toEqual([])
+      }),
+      {
+        git: true,
+        config: (url) => ({
+          ...providerCfg(url),
+          permission_reset_on_agent_switch: true,
+          agent: resetAgents,
+        }),
+      },
+    ),
+  30_000,
+)
+
+it.live(
+  "permission_reset_on_agent_switch keeps rules when the flag is off",
+  () =>
+    provideTmpdirServer(
+      Effect.fnUntraced(function* () {
+        const prompt = yield* SessionPrompt.Service
+        const sessions = yield* Session.Service
+        const session = yield* sessions.create({
+          agent: "reset-writer",
+          permission: [{ permission: "bash", pattern: "*", action: "allow" }],
+        })
+
+        yield* prompt.prompt({
+          sessionID: session.id,
+          agent: "reset-readonly",
+          noReply: true,
+          parts: [{ type: "text", text: "hello" }],
+        })
+
+        const current = yield* sessions.get(session.id)
+        expect(current.agent).toBe("reset-readonly")
+        expect(current.permission ?? []).toEqual([{ permission: "bash", pattern: "*", action: "allow" }])
+      }),
+      {
+        git: true,
+        config: (url) => ({ ...providerCfg(url), agent: resetAgents }),
+      },
+    ),
+  30_000,
+)
+
+it.live(
+  "permission_reset_on_agent_switch keeps YOLO and re-applies the prompt's tool toggles",
+  () =>
+    provideTmpdirServer(
+      Effect.fnUntraced(function* () {
+        const prompt = yield* SessionPrompt.Service
+        const sessions = yield* Session.Service
+        const session = yield* sessions.create({
+          agent: "reset-writer",
+          permission: [
+            { permission: "*", pattern: "*", action: "allow" },
+            { permission: "bash", pattern: "git status", action: "allow" },
+          ],
+        })
+
+        yield* prompt.prompt({
+          sessionID: session.id,
+          agent: "reset-readonly",
+          noReply: true,
+          tools: { edit: true },
+          parts: [{ type: "text", text: "hello" }],
+        })
+
+        const current = yield* sessions.get(session.id)
+        // YOLO survives (explicit session-level user action), the previous agent's
+        // stale rule is dropped, and this prompt's toggle is applied on top
+        expect(current.permission ?? []).toEqual([
+          { permission: "*", pattern: "*", action: "allow" },
+          { permission: "edit", pattern: "*", action: "allow" },
+        ])
+      }),
+      {
+        git: true,
+        config: (url) => ({
+          ...providerCfg(url),
+          permission_reset_on_agent_switch: true,
+          agent: resetAgents,
+        }),
+      },
+    ),
+  30_000,
+)
+
+it.live(
+  "permission_reset_on_agent_switch leaves rules alone when the agent does not change",
+  () =>
+    provideTmpdirServer(
+      Effect.fnUntraced(function* () {
+        const prompt = yield* SessionPrompt.Service
+        const sessions = yield* Session.Service
+        const session = yield* sessions.create({
+          agent: "reset-writer",
+          permission: [{ permission: "bash", pattern: "*", action: "allow" }],
+        })
+
+        yield* prompt.prompt({
+          sessionID: session.id,
+          agent: "reset-writer",
+          noReply: true,
+          parts: [{ type: "text", text: "hello" }],
+        })
+
+        const current = yield* sessions.get(session.id)
+        expect(current.permission ?? []).toEqual([{ permission: "bash", pattern: "*", action: "allow" }])
+      }),
+      {
+        git: true,
+        config: (url) => ({
+          ...providerCfg(url),
+          permission_reset_on_agent_switch: true,
+          agent: resetAgents,
+        }),
+      },
+    ),
+  30_000,
+)
+// kilocode_change end
