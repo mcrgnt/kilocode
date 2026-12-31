@@ -55,6 +55,32 @@ const CommitMessageSchema = Schema.optional(
     }),
   }),
 ).annotate({ description: "Configuration for AI-generated commit messages" })
+
+/**
+ * Schema for the stop-gate proxy classifier. Stage 1 is shadow mode: verdicts are only observed and
+ * logged, nothing is enforced.
+ */
+const StopGateSchema = Schema.optional(
+  Schema.Struct({
+    enabled: Schema.optional(Schema.Boolean).annotate({
+      description:
+        "Classify inbound messages of a busy session with a gate model. Off by default; while off the runtime behaves exactly as without the gate.",
+    }),
+    baseURL: Schema.optional(Schema.String).annotate({
+      description: "OpenAI-compatible base URL of the gate endpoint (default: http://127.0.0.1:11435/v1).",
+    }),
+    model: Schema.optional(Schema.String).annotate({
+      description: "Model used for gate classification (default: qwen4).",
+    }),
+    timeout: Schema.optional(PositiveInt).annotate({
+      description:
+        "Milliseconds to wait for a gate verdict before failing open to PROXY (default: 1500). A timeout never delays or breaks message delivery.",
+    }),
+    mode: Schema.optional(Schema.Literals(["shadow"])).annotate({
+      description: "Gate mode. Only `shadow` exists in Stage 1: verdicts are logged but never executed.",
+    }),
+  }),
+).annotate({ description: "Stop-gate proxy classifier configuration" })
 // kilocode_change end
 
 export const Info = Schema.Struct({
@@ -289,6 +315,7 @@ export const Info = Schema.Struct({
     Schema.Struct({ url: Schema.optional(Schema.String).annotate({ description: "Enterprise URL" }) }),
   ),
   commit_message: CommitMessageSchema, // kilocode_change
+  gate: StopGateSchema, // kilocode_change
   tool_output: Schema.optional(
     Schema.Struct({
       max_lines: Schema.optional(PositiveInt).annotate({

@@ -97,3 +97,25 @@ Stage 2 и нулевое влияние на UX.
   бенчмарк записан.
 - Проверка конвенций репо: `bun run check-kilocode-change` не должен ругаться;
   kilocode_change-маркеры только в shared-файлах.
+
+## Статус Stage 1
+
+Реализовано:
+
+- `packages/opencode/src/kilocode/session/stop-gate.ts` — stateless `classify` (один
+  `POST {baseURL}/chat/completions`, temperature 0, max_tokens 12, logprobs → confidence), строгий
+  enum-парсинг первого токена с fallback, таймаут через `AbortSignal.timeout`, fail-open → PROXY на
+  любом пути (сеть / HTTP-статус / таймаут / мусор / пустое сообщение), structured log вердикта и
+  noop-executor (`would execute X`).
+- Конфиг `gate` (`packages/core/src/v1/config/config.ts`): `enabled` (default false), `baseURL`,
+  `model`, `timeout`, `mode: "shadow"`.
+- Точка вставки — prompt admission в `packages/opencode/src/session/prompt.ts` перед
+  `KiloSessionPromptQueue.enqueue`; вызов только при busy и включённом флаге, правки аннотированы
+  `kilocode_change`.
+- Unit-тесты: `packages/opencode/test/kilocode/session-stop-gate.test.ts`.
+
+Не выполнено (prerequisites вне репо):
+
+- **Бенчмарк латентности classify-запроса не проведён**, `max-running: 2` в basalt не выставлен.
+  Код от этого не зависит (вызов async, fail-open), но p50/p95 под нагрузкой нужны для решения
+  sync-vs-async в Stage 2.

@@ -101,6 +101,7 @@ import type { AccountContextError } from "@/kilocode/permission/account-context-
 import { Current } from "@/kilocode/permission/managed-context" // kilocode_change
 import * as OptionalTelemetry from "@/kilocode/telemetry" // kilocode_change
 import { KiloSessionSteering } from "@/kilocode/session/steering" // kilocode_change
+import { KiloStopGate } from "@/kilocode/session/stop-gate" // kilocode_change
 import { Goal } from "@/kilocode/session/goal/runner" // kilocode_change
 import { GoalPolicy } from "@/kilocode/session/goal/policy" // kilocode_change
 import { GoalState } from "@/kilocode/session/goal/state" // kilocode_change
@@ -1586,6 +1587,21 @@ export const layer = Layer.effect(
         // Tell the parent when a human steers this subagent; only a turn that will run counts.
         const steer = { session, parts: input.parts, messageID: message.info.id }
         yield* KiloSessionSteering.notify({ ...steer, config, flags, database })
+        // kilocode_change start - shadow-mode stop-gate: observe a message arriving into a busy
+        // session. The flag check short-circuits before any config read when the gate is off, and
+        // the observation itself is fire-and-forget, so delivery latency and the queue and handoff
+        // logic below are untouched.
+        const gateEnabled = (yield* config.get()).gate?.enabled === true
+        if (KiloStopGate.shouldObserve({ enabled: gateEnabled, busy: ticket.running() })) {
+          yield* KiloStopGate.admit({
+            sessionID: input.sessionID,
+            messageID: message.info.id,
+            parts: input.parts,
+            busy: true,
+            config,
+          })
+        }
+        // kilocode_change end
         // Queue tails and runner fibers can resume outside the HTTP request's
         // ambient instance context; bridge both Effect refs and legacy ALS.
         const bridge = yield* EffectBridge.make()
