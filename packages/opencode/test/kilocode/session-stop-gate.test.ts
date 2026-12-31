@@ -84,10 +84,19 @@ test("request body is one stateless message with deterministic decoding", () => 
   const parsed = JSON.parse(KiloStopGate.body({ text: "стоп", settings }))
   expect(parsed.model).toBe("qwen4")
   expect(parsed.temperature).toBe(0)
-  expect(parsed.max_tokens).toBeLessThanOrEqual(16)
+  expect(parsed.max_tokens).toBe(32)
   expect(parsed.messages).toHaveLength(2)
   expect(parsed.messages[0].role).toBe("system")
   expect(parsed.messages[1]).toEqual({ role: "user", content: "стоп" })
+})
+
+test("request body disables thinking so the verdict lands in content", () => {
+  // A reasoning model spends the whole budget on reasoning_content and answers with null content,
+  // which makes every verdict unparsable. The gate must switch thinking off explicitly.
+  const parsed = JSON.parse(KiloStopGate.body({ text: "стоп", settings }))
+  expect(parsed.chat_template_kwargs).toEqual({ enable_thinking: false })
+  expect(parsed.chat_template_kwargs.enable_thinking).toBe(false)
+  expect(parsed.max_tokens).toBe(32)
 })
 
 test("appends /chat/completions to the configured base url", async () => {
@@ -102,6 +111,14 @@ test("appends /chat/completions to the configured base url", async () => {
     fetch: direct.fetch,
   })
   expect(direct.calls[0]?.url).toBe("http://gate.test/v1/chat/completions")
+})
+
+test("the wire request carries the no-thinking kwargs and the token budget", async () => {
+  const { calls, fetch } = recorder("PROXY")
+  await KiloStopGate.classify({ text: "стоп", settings, fetch })
+  const sent = JSON.parse(String(calls[0]?.init.body))
+  expect(sent.chat_template_kwargs.enable_thinking).toBe(false)
+  expect(sent.max_tokens).toBe(32)
 })
 
 test("every verdict is parsed from a live response", async () => {
@@ -330,7 +347,12 @@ test("admit with the flag on classifies exactly once", async () => {
   )
   expect(calls).toHaveLength(1)
   expect(calls[0]?.url).toBe("http://gate.test/v1/chat/completions")
-  expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({ model: "qwen4", temperature: 0 })
+  expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({
+    model: "qwen4",
+    temperature: 0,
+    max_tokens: 32,
+    chat_template_kwargs: { enable_thinking: false },
+  })
 })
 
 test("admit never rejects when the gate is unreachable", async () => {

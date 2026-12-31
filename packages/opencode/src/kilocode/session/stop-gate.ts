@@ -29,7 +29,12 @@ export namespace KiloStopGate {
   export const DEFAULT_BASE_URL = "http://127.0.0.1:11435/v1"
   export const DEFAULT_MODEL = "qwen4"
   export const DEFAULT_TIMEOUT_MS = 1_500
-  const MAX_TOKENS = 12
+  /**
+   * The gate is a reasoning model by default: with thinking enabled the whole budget goes to
+   * `reasoning_content` and `content` stays null, so every verdict would fail to parse. Thinking is
+   * switched off in the request, and the verdict costs ~3 completion tokens; 32 is a safety margin.
+   */
+  const MAX_TOKENS = 32
   const EXCERPT_BYTES = 200
 
   type Part = { type: string; text?: string; synthetic?: boolean }
@@ -212,6 +217,8 @@ PROXY`.split("\n")
       max_tokens: MAX_TOKENS,
       stream: false,
       logprobs: true,
+      // Basalt (and any template that honours it) must not burn the budget on reasoning tokens.
+      chat_template_kwargs: { enable_thinking: false },
       messages: [
         { role: "system", content: prompt() },
         { role: "user", content: input.text },

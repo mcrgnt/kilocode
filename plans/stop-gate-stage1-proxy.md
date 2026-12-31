@@ -119,3 +119,19 @@ Stage 2 и нулевое влияние на UX.
 - **Бенчмарк латентности classify-запроса не проведён**, `max-running: 2` в basalt не выставлен.
   Код от этого не зависит (вызов async, fail-open), но p50/p95 под нагрузкой нужны для решения
   sync-vs-async в Stage 2.
+
+## Бенчмарк basalt (2026-12-31)
+
+Локальный basalt 0.12.0 (`127.0.0.1:11435`, модель `qwen4`):
+
+- Латентность classify-запроса в idle: ~35–100 мс; пик под нагрузкой (параллельная генерация) —
+  ~118 мс.
+- `timeout: 1500 мс` достаточен с запасом ~12×; менять `DEFAULT_TIMEOUT_MS` не нужно.
+- Применён фикс `enable_thinking`: без него reasoning-модель tратит весь бюджет completion-токенов
+  на `reasoning_content`, `content` приходит `null` → вердикт не парсится → gate всегда fail-open'ится
+  в `PROXY` и eval-данные молча не копятся. С `"chat_template_kwargs": {"enable_thinking": false}`
+  получаем `reasoning_tokens: 0`, `content: "STOP_WAIT"`, `finish_reason: "stop"`, ~3 completion-
+  токена. Текстовый `/no_think` в промпте не работает (content всё ещё `null`).
+- `MAX_TOKENS` поднят с 12 до 32 как страховка (фактический расход ~3 токена).
+
+Этот пункт prerequisites закрыт; остаётся зафиксировать `max-running: 2` в конфиге basalt.
